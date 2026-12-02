@@ -101,6 +101,7 @@ textarea{font-family:"JetBrains Mono",monospace;font-size:.9rem;min-height:74px;
 .quiz .opts button:hover{border-color:var(--teal)}
 .quiz .opts button.right{border-color:var(--green);background:var(--green-soft)}
 .quiz .opts button.wrong{border-color:var(--red);background:var(--red-soft)}
+.quiz .opts button:disabled{cursor:default;opacity:.9}
 .feedback{margin-top:10px;font-size:.92rem;display:none}
 .feedback.show{display:block}
 .feedback.ok{color:var(--green);font-weight:700}
@@ -232,7 +233,7 @@ body:not(.locked) #accessGate{display:none}
             <span></span>
             <button class="btn" id="btnStart">Comenzar el laboratorio →</button>
           </div>
-          <p class="small muted">Consejo: trabaja en orden. Puedes volver a cualquier etapa con el menú superior, pero los puntos de cada actividad se otorgan una sola vez, cuando la logras correctamente.</p>
+          <p class="small muted">Consejo: trabaja en orden. Puedes volver a cualquier etapa con el menú superior, pero los puntos de cada actividad se otorgan una sola vez, cuando la logras correctamente. Ojo: las preguntas de la Etapa 1 tienen un solo intento y se bloquean al responder, sin opción de corregir.</p>
         </div>
       </section>
 
@@ -245,7 +246,7 @@ body:not(.locked) #accessGate{display:none}
           <div class="code">GET /api/sensores        <span class="k">→ pedir datos (no cambia nada)</span>
 POST /api/led            <span class="k">→ enviar datos / cambiar el estado</span>
 { <span class="s">"temperatura"</span>: <span class="n">24.6</span>, <span class="s">"humedad"</span>: <span class="n">52.1</span>, <span class="s">"led"</span>: <span class="n">false</span> }</div>
-          <p>En nuestra API (ESP32 con las librerías <span class="mono">WebServer</span> y <span class="mono">ArduinoJson 7.x</span>, leyendo sensores cada 10 s) los códigos que importan son: <strong>200</strong> OK · <strong>400</strong> petición mal formada · <strong>404</strong> ruta inexistente · <strong>503</strong> sensor no disponible. Responde las 5 preguntas: <strong>3 puntos cada una</strong>.</p>
+          <p>En nuestra API (ESP32 con las librerías <span class="mono">WebServer</span> y <span class="mono">ArduinoJson 7.x</span>, leyendo sensores cada 10 s) los códigos que importan son: <strong>200</strong> OK · <strong>400</strong> petición mal formada · <strong>404</strong> ruta inexistente · <strong>503</strong> sensor no disponible. Responde las 5 preguntas: <strong>3 puntos cada una</strong>. ⚠️ Tienes <strong>un solo intento por pregunta</strong>: al elegir una opción, la pregunta se bloquea y ya no podrás corregirla.</p>
           <div id="quizzes"></div>
           <div class="btn-row">
             <button class="btn ghost" data-go="0">← Portada</button>
@@ -396,7 +397,7 @@ POST /api/led            <span class="k">→ enviar datos / cambiar el estado</s
           <div class="okbox small" id="evidenceBox"></div>
           <div style="margin:18px 0 6px">
             <button class="btn" id="btnSendResult" style="width:100%;font-size:1.05rem;padding:14px 18px">📤 Enviar mi resultado</button>
-            <p class="small muted" style="margin-top:10px">Al enviar, se abrirá un formulario de Google ya llenado con tu nombre y tu calificación: solo confirma con el botón Enviar del formulario para que tu resultado quede registrado en el concentrado de tu profesor.</p>
+            <p class="small muted" style="margin-top:10px">Al enviar, tu nombre y tu calificación se registran directamente en el concentrado de tu profesor. El envío es definitivo y no podrás modificarlo: revisa bien tu resultado antes de enviar.</p>
           </div>
           <div style="display:flex;flex-wrap:wrap;gap:10px">
             <button class="btn secondary" id="btnCopy">📋 Copiar resumen de evidencia</button>
@@ -497,7 +498,8 @@ var TASKS = {
   r_trig:{stage:6,pts:5,label:"La temperatura supera el umbral (ola de calor)"},
   r_check:{stage:6,pts:5,label:"Comprobar que la API reporta \"alarma\": true"}
 };
-var done = {};            // id -> true
+var done = {};            // id -> true (tareas logradas, con puntos)
+var lockedQ = {};         // preguntas ya respondidas (un solo intento, con o sin puntos)
 var totalTasks = Object.keys(TASKS).length;
 var student = { name:"", id:"" };
 var startedAt = null, elapsedBase = 0;
@@ -559,7 +561,7 @@ function award(id){
 }
 function updateHUD(){
   var p = points();
-  var adv = Math.round(Object.keys(done).length/totalTasks*100);
+  var adv = Math.round((Object.keys(done).length + Object.keys(lockedQ).filter(function(k){ return !done[k]; }).length)/totalTasks*100);
   document.getElementById('hudPoints').textContent = p+" / 100";
   document.getElementById('hudAdvance').textContent = adv+"%";
   document.getElementById('progressBar').style.width = adv+"%";
@@ -650,9 +652,12 @@ var QUIZZES=[
     qz.opts.forEach(function(op,oi){
       var b=document.createElement('button'); b.textContent=op;
       b.addEventListener('click', function(){
-        if (done[qz.id]) return;
+        if (lockedQ[qz.id]) return;
+        lockedQ[qz.id]=true;
+        var btns=opts.querySelectorAll('button');
+        btns.forEach(function(x){ x.disabled=true; });
         if (oi===qz.ok){ b.className="right"; fb.className="feedback show ok"; fb.textContent="✔ Correcto. "+qz.why; award(qz.id); }
-        else { b.className="wrong"; fb.className="feedback show bad"; fb.textContent="✘ No. "+qz.why+" Inténtalo de nuevo: la respuesta correcta aún te da los puntos."; }
+        else { b.className="wrong"; btns[qz.ok].className="right"; fb.className="feedback show bad"; fb.textContent="✘ No era esa. "+qz.why+" Pregunta bloqueada: tienes un solo intento, sin corrección."; updateHUD(); }
       });
       opts.appendChild(b);
     });
@@ -901,20 +906,29 @@ function renderFinal(){
 }
 document.getElementById('btnSendResult').addEventListener('click', function(){
   if (!student.name){ toast("✍️ Primero escribe tu nombre en la portada para poder enviar tu resultado."); go(0); return; }
-  var base = "https://docs.google.com/forms/d/e/1FAIpQLSeuqBd7ZeYDc_ZlRiYHg-Qf73ui9CAA0HqKjjHeFJSqPm81Kg/viewform?usp=pp_url";
-  var params = [
-    "entry.1355232872=" + encodeURIComponent(student.name),
-    "entry.1780907597=" + encodeURIComponent(String(points())),
-    "entry.1748896385=" + encodeURIComponent(String(stagePoints(1))),
-    "entry.309300668=" + encodeURIComponent(String(stagePoints(2))),
-    "entry.1029135462=" + encodeURIComponent(String(stagePoints(3))),
-    "entry.620256739=" + encodeURIComponent(String(stagePoints(4))),
-    "entry.1230618394=" + encodeURIComponent(String(stagePoints(5))),
-    "entry.1210102713=" + encodeURIComponent(String(stagePoints(6)))
-  ];
-  var url = base + "&" + params.join("&");
-  window.open(url, "_blank", "noopener");
-  toast("📤 Se abrió el formulario con tu resultado: confirma con el botón Enviar del formulario.");
+  var btn = this;
+  if (btn.disabled) return;
+  btn.disabled = true; btn.textContent = "Enviando…";
+  var data = new URLSearchParams();
+  data.append("entry.1355232872", student.name);
+  data.append("entry.1780907597", String(points()));
+  data.append("entry.1748896385", String(stagePoints(1)));
+  data.append("entry.309300668", String(stagePoints(2)));
+  data.append("entry.1029135462", String(stagePoints(3)));
+  data.append("entry.620256739", String(stagePoints(4)));
+  data.append("entry.1230618394", String(stagePoints(5)));
+  data.append("entry.1210102713", String(stagePoints(6)));
+  fetch("https://docs.google.com/forms/d/e/1FAIpQLSeuqBd7ZeYDc_ZlRiYHg-Qf73ui9CAA0HqKjjHeFJSqPm81Kg/formResponse", {
+    method: "POST", mode: "no-cors",
+    headers: {"Content-Type": "application/x-www-form-urlencoded"},
+    body: data.toString()
+  }).then(function(){
+    btn.textContent = "✔ Resultado enviado";
+    toast("📤 Tu resultado se envió al concentrado de tu profesor. Ya puedes cerrar esta pestaña.");
+  }).catch(function(){
+    btn.disabled = false; btn.textContent = "📤 Enviar mi resultado";
+    toast("⚠️ No se pudo enviar. Revisa tu conexión e inténtalo de nuevo.");
+  });
 });
 document.getElementById('btnCopy').addEventListener('click', function(){
   var txt=evidenceText();
