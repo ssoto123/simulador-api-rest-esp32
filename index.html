@@ -149,7 +149,7 @@ footer{color:var(--muted);font-size:.85rem;text-align:center;padding:10px 16px 3
 .toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:var(--teal-d);color:#fff;padding:12px 20px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:all .3s;z-index:99;box-shadow:var(--shadow);max-width:92vw;text-align:center}
 .toast.show{opacity:1;transform:translateX(-50%)}
 @media (prefers-color-scheme: dark){.toast{background:#0d4d3a}}
-/* ===== Puerta de acceso (solo grupo 7B) ===== */
+/* ===== Puerta de acceso (con clave) ===== */
 body.locked .hud,body.locked .wrap,body.locked footer{display:none}
 body:not(.locked) #accessGate{display:none}
 .gate-wrap{max-width:560px;margin:0 auto;padding:28px 16px 60px}
@@ -162,19 +162,22 @@ body:not(.locked) #accessGate{display:none}
 
 <div class="gate-wrap" id="accessGate">
   <div class="card gate-card">
-    <span class="kicker">Internet de las Cosas · Grupo 7B</span>
+    <span class="kicker">Internet de las Cosas · ITSOEH</span>
     <h1>Simulador — Laboratorio API REST con ESP32</h1>
-    <p><strong>Acceso para alumnos de Internet de las Cosas 7B</strong></p>
-    <p class="muted">Este laboratorio es exclusivo para el grupo 7B. Ingresa la clave que te compartió tu profesor para continuar.</p>
+    <p><strong>Acceso para alumnos de Internet de las Cosas</strong></p>
+    <p class="muted">Ingresa la clave que te compartió tu profesor para continuar.</p>
     <div class="field">
-      <label for="accessKey">Clave de acceso del grupo</label>
-      <input type="password" id="accessKey" placeholder="Escribe la clave del grupo" autocomplete="off">
+      <label for="accessKey">Clave de acceso</label>
+      <input type="password" id="accessKey" placeholder="Escribe la clave de acceso" autocomplete="off">
     </div>
     <p class="feedback bad" id="accessError" role="alert"></p>
     <div class="btn-row">
       <span></span>
       <button class="btn" id="btnAccess">Entrar</button>
     </div>
+    <p class="muted" style="margin-top:18px">Profesor: <strong>MGTI Saúl Isaí Soto Ortíz</strong><br>
+    División de Ingeniería en Tecnologías de la Información y Comunicaciones<br>
+    Instituto Tecnológico Superior del Occidente del Estado de Hidalgo — TecNM</p>
   </div>
 </div>
 
@@ -436,7 +439,7 @@ POST /api/led            <span class="k">→ enviar datos / cambiar el estado</s
 
 <script>
 "use strict";
-/* ================= PUERTA DE ACCESO (solo 7B) ================= */
+/* ================= PUERTA DE ACCESO (con clave) ================= */
 (function(){
   var KEY_OK = ["IOT","7B","2026"].join("");
   var FLAG = "iot7b-lab-access";
