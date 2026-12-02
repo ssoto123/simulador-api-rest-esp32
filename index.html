@@ -1,0 +1,934 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="data:,">
+<title>Simulador — Laboratorio API REST con ESP32</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800&family=JetBrains+Mono:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#f4f6f5; --surface:#ffffff; --surface2:#eef2f0; --ink:#16211d; --muted:#5a6b63;
+  --line:#d7e0db; --teal:#0e7a5f; --teal-d:#0a5c48; --teal-soft:#e0f2ec;
+  --amber:#b7791f; --amber-soft:#fdf0d5; --red:#b3261e; --red-soft:#fdecea;
+  --green:#1a7f37; --green-soft:#e6f4ea; --code-bg:#101915; --code-ink:#d7f0e3;
+  --shadow:0 6px 24px rgba(16,40,32,.08); --radius:14px;
+}
+@media (prefers-color-scheme: dark){
+  :root{ --bg:#0e1512; --surface:#16211c; --surface2:#1c2a23; --ink:#e7f0ec; --muted:#9db3a9;
+  --line:#2b3d35; --teal:#2fbf9a; --teal-d:#2fbf9a; --teal-soft:#12352b;
+  --amber:#e0a93e; --amber-soft:#3a2f14; --red:#f08a84; --red-soft:#3d1d1a;
+  --green:#5ec97e; --green-soft:#173526; --code-bg:#070c0a; --code-ink:#d7f0e3;
+  --shadow:0 6px 24px rgba(0,0,0,.35); }
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:"Archivo",system-ui,sans-serif;line-height:1.55;font-size:16px}
+button,[role="button"],select,input,textarea{font:inherit}
+button,select{min-height:44px}
+h1{font-size:clamp(1.7rem,4.5vw,2.6rem);line-height:1.12;margin:.2em 0 .35em;font-weight:800;letter-spacing:-.01em}
+h2{font-size:clamp(1.3rem,3vw,1.7rem);margin:.1em 0 .4em;font-weight:800}
+h3{font-size:1.05rem;margin:1.1em 0 .35em;font-weight:700}
+p{margin:.45em 0}
+.mono{font-family:"JetBrains Mono",monospace}
+.muted{color:var(--muted)}
+.small{font-size:.88rem}
+/* ===== HUD ===== */
+.hud{position:sticky;top:0;z-index:50;background:var(--surface);border-bottom:1px solid var(--line);box-shadow:var(--shadow)}
+.hud-in{max-width:1180px;margin:0 auto;padding:10px 16px 12px}
+.hud-row{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center;justify-content:space-between}
+.hud-brand{font-weight:800;font-size:.95rem}
+.hud-brand span{color:var(--teal)}
+.hud-stats{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;font-size:.92rem}
+.hud-stats b{font-family:"JetBrains Mono",monospace}
+.pill{display:inline-flex;align-items:center;gap:6px;background:var(--surface2);border:1px solid var(--line);border-radius:999px;padding:5px 12px;min-height:36px}
+.pill.points{background:var(--teal-soft);border-color:var(--teal);font-weight:700}
+.pill.warn{background:var(--amber-soft);border-color:var(--amber)}
+.progress{height:12px;background:var(--surface2);border:1px solid var(--line);border-radius:999px;overflow:hidden;margin-top:10px}
+.progress>i{display:block;height:100%;width:0%;background:var(--teal);transition:width .5s ease}
+/* ===== Layout ===== */
+.wrap{max-width:1180px;margin:0 auto;padding:18px 16px 60px}
+.layout{display:grid;grid-template-columns:1fr 330px;gap:18px;align-items:start}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:22px;box-shadow:var(--shadow);margin-bottom:18px}
+.stage{display:none}
+.stage.active{display:block;animation:fade .25s ease}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion: reduce){.stage.active{animation:none}.progress>i{transition:none}}
+.kicker{display:inline-block;font-size:.78rem;font-weight:700;letter-spacing:.08em;text-transform:uppercase;color:var(--teal);background:var(--teal-soft);border-radius:6px;padding:3px 9px}
+.time-tag{float:right;font-size:.85rem;color:var(--muted);font-weight:600}
+/* stepper */
+.stepper{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 18px}
+.stepper button{flex:1 1 118px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:10px;padding:8px 6px;cursor:pointer;font-size:.82rem;font-weight:600;min-height:48px}
+.stepper button.current{border-color:var(--teal);background:var(--teal-soft);color:var(--ink)}
+.stepper button.done{border-color:var(--green)}
+.stepper button .st-pts{display:block;font-family:"JetBrains Mono",monospace;font-size:.72rem;color:var(--muted)}
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;border-radius:10px;border:1px solid var(--teal);background:var(--teal);color:#fff;font-weight:700;padding:10px 18px;cursor:pointer;min-height:46px;text-decoration:none}
+.btn:hover{background:var(--teal-d)}
+.btn.secondary{background:var(--surface);color:var(--teal)}
+.btn.secondary:hover{background:var(--teal-soft)}
+.btn.ghost{background:var(--surface2);border-color:var(--line);color:var(--ink)}
+.btn:disabled{opacity:.45;cursor:not-allowed}
+.btn-row{display:flex;flex-wrap:wrap;gap:10px;margin-top:18px;justify-content:space-between}
+/* inputs */
+label{font-weight:600}
+input[type=text],input[type=number],select,textarea{width:100%;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:10px 12px;min-height:46px}
+textarea{font-family:"JetBrains Mono",monospace;font-size:.9rem;min-height:74px;resize:vertical}
+.field{margin:12px 0}
+/* code / console */
+.code{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:16px;font-family:"JetBrains Mono",monospace;font-size:.86rem;overflow-x:auto;white-space:pre-wrap;word-break:break-word;line-height:1.6}
+.code .k{color:#7ee2b8}.code .s{color:#ffd479}.code .n{color:#8ecbff}
+.term{background:var(--code-bg);color:var(--code-ink);border-radius:12px;padding:14px 16px;font-family:"JetBrains Mono",monospace;font-size:.84rem;min-height:150px;max-height:340px;overflow-y:auto;white-space:pre-wrap;word-break:break-word;line-height:1.65}
+.status-badge{display:inline-block;font-family:"JetBrains Mono",monospace;font-weight:700;border-radius:8px;padding:3px 10px;font-size:.9rem}
+.st200{background:var(--green-soft);color:var(--green);border:1px solid var(--green)}
+.st400,.st404{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber)}
+.st503{background:var(--red-soft);color:var(--red);border:1px solid var(--red)}
+/* tasks */
+.tasks{list-style:none;margin:12px 0;padding:0;display:grid;gap:8px}
+.tasks li{display:flex;gap:10px;align-items:flex-start;background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:10px 12px;font-size:.94rem}
+.tasks li .box{flex:0 0 24px;width:24px;height:24px;border-radius:6px;border:2px solid var(--muted);display:grid;place-items:center;font-weight:800;color:#fff;margin-top:1px}
+.tasks li.done{border-color:var(--green)}
+.tasks li.done .box{background:var(--green);border-color:var(--green)}
+.tasks li .pts{margin-left:auto;font-family:"JetBrains Mono",monospace;font-weight:700;color:var(--teal);white-space:nowrap}
+/* quiz */
+.quiz{border:1px solid var(--line);border-radius:12px;padding:16px;margin:14px 0;background:var(--surface)}
+.quiz p.q{font-weight:700;margin-top:0}
+.quiz .opts{display:grid;gap:8px}
+.quiz .opts button{text-align:left;border:1px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer;min-height:46px;font-weight:500}
+.quiz .opts button:hover{border-color:var(--teal)}
+.quiz .opts button.right{border-color:var(--green);background:var(--green-soft)}
+.quiz .opts button.wrong{border-color:var(--red);background:var(--red-soft)}
+.feedback{margin-top:10px;font-size:.92rem;display:none}
+.feedback.show{display:block}
+.feedback.ok{color:var(--green);font-weight:700}
+.feedback.bad{color:var(--red);font-weight:700}
+/* device panel */
+.device{position:sticky;top:118px}
+@media(max-width:900px){.device{position:static}}
+.esp32{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);padding:18px}
+.board{background:#14532d;background:linear-gradient(160deg,#166534,#14532d);border-radius:12px;color:#eafff2;padding:16px;font-family:"JetBrains Mono",monospace;position:relative}
+@media (prefers-color-scheme: dark){.board{background:linear-gradient(160deg,#14532d,#0c3a20)}}
+.board .chip{background:#111;color:#eee;border-radius:8px;padding:8px 10px;text-align:center;font-size:.8rem;margin:10px auto;max-width:170px;border:1px solid #444}
+.led{width:34px;height:34px;border-radius:50%;background:#3f3f46;border:3px solid #a1a1aa;margin:6px auto;transition:all .3s}
+.led.on{background:#facc15;box-shadow:0 0 26px 8px rgba(250,204,21,.65);border-color:#eab308}
+.led.blink{animation:blink .5s steps(2) infinite}
+@keyframes blink{50%{background:#3f3f46;box-shadow:none}}
+.sensor-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.sensor-grid .cell{background:var(--surface2);border:1px solid var(--line);border-radius:10px;padding:9px 11px}
+.sensor-grid .cell small{display:block;color:var(--muted);font-size:.72rem;font-weight:700;letter-spacing:.05em;text-transform:uppercase}
+.sensor-grid .cell b{font-family:"JetBrains Mono",monospace;font-size:1.05rem}
+.alarm-banner{display:none;margin-top:12px;background:var(--red-soft);border:1px solid var(--red);color:var(--red);border-radius:10px;padding:10px 12px;font-weight:800;text-align:center}
+.alarm-banner.show{display:block}
+/* wiring */
+.comp-row{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.comp{border:2px solid var(--line);background:var(--surface2);color:var(--ink);border-radius:10px;padding:10px 14px;cursor:pointer;font-weight:700;min-height:48px}
+.comp.sel{border-color:var(--teal);background:var(--teal-soft)}
+.comp.linked{border-color:var(--green);background:var(--green-soft)}
+.pins{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:8px;margin:10px 0}
+.pin{border:1px solid var(--line);background:#14532d;color:#eafff2;border-radius:8px;padding:10px 6px;cursor:pointer;font-family:"JetBrains Mono",monospace;font-weight:700;min-height:48px}
+.pin:hover{outline:2px solid var(--amber)}
+.pin.used{background:#78350f}
+.wire-list{list-style:none;padding:0;margin:10px 0;display:grid;gap:6px;font-family:"JetBrains Mono",monospace;font-size:.9rem}
+.wire-list li{background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+/* tables */
+table{width:100%;border-collapse:collapse;margin:12px 0;font-size:.95rem}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{font-size:.8rem;text-transform:uppercase;letter-spacing:.05em;color:var(--muted)}
+td.num,th.num{text-align:right;font-family:"JetBrains Mono",monospace}
+.score-big{font-size:clamp(3rem,10vw,4.6rem);font-weight:800;font-family:"JetBrains Mono",monospace;color:var(--teal);line-height:1;text-align:center}
+.notice{background:var(--amber-soft);border:1px solid var(--amber);border-radius:12px;padding:14px 16px;margin:14px 0}
+.okbox{background:var(--green-soft);border:1px solid var(--green);border-radius:12px;padding:14px 16px;margin:14px 0}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+@media(max-width:640px){.grid2{grid-template-columns:1fr}}
+.req-row{display:grid;grid-template-columns:130px 1fr;gap:8px}
+@media(max-width:520px){.req-row{grid-template-columns:1fr}}
+footer{color:var(--muted);font-size:.85rem;text-align:center;padding:10px 16px 30px}
+.toast{position:fixed;left:50%;bottom:22px;transform:translateX(-50%) translateY(20px);background:var(--teal-d);color:#fff;padding:12px 20px;border-radius:999px;font-weight:700;opacity:0;pointer-events:none;transition:all .3s;z-index:99;box-shadow:var(--shadow);max-width:92vw;text-align:center}
+.toast.show{opacity:1;transform:translateX(-50%)}
+@media (prefers-color-scheme: dark){.toast{background:#0d4d3a}}
+/* ===== Puerta de acceso (solo grupo 7B) ===== */
+body.locked .hud,body.locked .wrap,body.locked footer{display:none}
+body:not(.locked) #accessGate{display:none}
+.gate-wrap{max-width:560px;margin:0 auto;padding:28px 16px 60px}
+.gate-card{margin-top:6vh;text-align:left}
+.gate-card h1{font-size:clamp(1.5rem,4vw,2rem)}
+#accessError{min-height:1.4em}
+</style>
+</head>
+<body class="locked">
+
+<div class="gate-wrap" id="accessGate">
+  <div class="card gate-card">
+    <span class="kicker">Internet de las Cosas · Grupo 7B</span>
+    <h1>Simulador — Laboratorio API REST con ESP32</h1>
+    <p><strong>Acceso para alumnos de Internet de las Cosas 7B</strong></p>
+    <p class="muted">Este laboratorio es exclusivo para el grupo 7B. Ingresa la clave que te compartió tu profesor para continuar.</p>
+    <div class="field">
+      <label for="accessKey">Clave de acceso del grupo</label>
+      <input type="password" id="accessKey" placeholder="Escribe la clave del grupo" autocomplete="off">
+    </div>
+    <p class="feedback bad" id="accessError" role="alert"></p>
+    <div class="btn-row">
+      <span></span>
+      <button class="btn" id="btnAccess">Entrar</button>
+    </div>
+  </div>
+</div>
+
+<header class="hud">
+  <div class="hud-in">
+    <div class="hud-row">
+      <div class="hud-brand">Laboratorio <span>API REST · ESP32</span> <span class="muted" id="hudName"></span></div>
+      <div class="hud-stats">
+        <span class="pill">⏱ Sesión: <b id="clock">2:00:00</b></span>
+        <span class="pill">Avance: <b id="hudAdvance">0%</b></span>
+        <span class="pill points">Puntos: <b id="hudPoints">0 / 100</b></span>
+      </div>
+    </div>
+    <div class="progress" aria-label="Barra de avance"><i id="progressBar"></i></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <nav class="stepper" id="stepper" aria-label="Etapas del laboratorio"></nav>
+
+  <div class="layout">
+    <main id="stages">
+
+      <!-- ============ PORTADA ============ -->
+      <section class="stage active" id="stage-0">
+        <div class="card">
+          <span class="kicker">Internet de las Cosas · Tema 4.3 · ITIC — ITSOEH</span>
+          <h1>Tu propia API REST en una ESP32</h1>
+          <p>En esta práctica vas a construir —paso a paso y dentro de este simulador— el mismo sistema del laboratorio real: una <strong>ESP32</strong> que lee un sensor de temperatura y humedad <strong>DHT22</strong> y un sensor de luz <strong>LDR</strong>, publica los datos en <strong>JSON</strong> a través de una <strong>API REST</strong> por HTTP (puerto 80), y permite encender un <strong>LED</strong> con peticiones <strong>POST</strong>. Al final, cualquier cliente (navegador, <span class="mono">curl</span> o Python con <span class="mono">requests</span>) podrá consumir esa API.</p>
+          <div class="grid2">
+            <div>
+              <h3>🎯 Objetivo</h3>
+              <p>Comprender cómo un nodo IoT expone sus sensores como recursos REST, practicar los métodos GET y POST, interpretar códigos de estado HTTP y controlar un actuador a distancia.</p>
+              <h3>⏱ Duración total: 2 horas</h3>
+              <p class="small">Fundamentos 15 min · Circuito 15 min · API en marcha 35 min · Control POST 20 min · Cliente y monitoreo 20 min · Reto final 15 min. El reloj de sesión corre en la parte superior.</p>
+            </div>
+            <div>
+              <h3>🏆 ¿Cómo se califica?</h3>
+              <p>Cada etapa vale puntos que suman <strong>100</strong>, igual que la rúbrica de la práctica real. Los puntos <strong>no</strong> se ganan por avanzar de pantalla: se ganan al responder bien los cuestionarios, conectar bien el circuito y lograr las respuestas correctas en la consola de la API. Tu avance y tus puntos se ven siempre arriba.</p>
+              <p class="small">Al terminar verás tu calificación con desglose por etapa: esa pantalla es tu evidencia.</p>
+            </div>
+          </div>
+          <div class="field">
+            <label for="studentName">Nombre completo del alumno(a)</label>
+            <input type="text" id="studentName" placeholder="Ej. María Fernanda López García" autocomplete="name">
+          </div>
+          <div class="field">
+            <label for="studentId">Matrícula (opcional)</label>
+            <input type="text" id="studentId" placeholder="Ej. 24011002">
+          </div>
+          <div class="btn-row">
+            <span></span>
+            <button class="btn" id="btnStart">Comenzar el laboratorio →</button>
+          </div>
+          <p class="small muted">Consejo: trabaja en orden. Puedes volver a cualquier etapa con el menú superior, pero los puntos de cada actividad se otorgan una sola vez, cuando la logras correctamente.</p>
+        </div>
+      </section>
+
+      <!-- ============ ETAPA 1 ============ -->
+      <section class="stage" id="stage-1">
+        <div class="card">
+          <span class="kicker">Etapa 1 · 15 puntos</span><span class="time-tag">⏱ 15 min sugeridos</span>
+          <h2>Fundamentos: API REST, JSON y códigos HTTP</h2>
+          <p>Una <strong>API REST</strong> expone <em>recursos</em> (los sensores, el LED, el historial) mediante <em>rutas</em> o <em>endpoints</em>. El cliente hace una <strong>petición HTTP</strong> con un método y una ruta; el servidor responde con un <strong>código de estado</strong> y, casi siempre, un cuerpo en <strong>JSON</strong>: texto con pares <span class="mono">"clave": valor</span> que cualquier lenguaje puede leer.</p>
+          <div class="code">GET /api/sensores        <span class="k">→ pedir datos (no cambia nada)</span>
+POST /api/led            <span class="k">→ enviar datos / cambiar el estado</span>
+{ <span class="s">"temperatura"</span>: <span class="n">24.6</span>, <span class="s">"humedad"</span>: <span class="n">52.1</span>, <span class="s">"led"</span>: <span class="n">false</span> }</div>
+          <p>En nuestra API (ESP32 con las librerías <span class="mono">WebServer</span> y <span class="mono">ArduinoJson 7.x</span>, leyendo sensores cada 10 s) los códigos que importan son: <strong>200</strong> OK · <strong>400</strong> petición mal formada · <strong>404</strong> ruta inexistente · <strong>503</strong> sensor no disponible. Responde las 5 preguntas: <strong>3 puntos cada una</strong>.</p>
+          <div id="quizzes"></div>
+          <div class="btn-row">
+            <button class="btn ghost" data-go="0">← Portada</button>
+            <button class="btn" data-go="2">Siguiente: el circuito →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ETAPA 2 ============ -->
+      <section class="stage" id="stage-2">
+        <div class="card">
+          <span class="kicker">Etapa 2 · 15 puntos</span><span class="time-tag">⏱ 15 min sugeridos</span>
+          <h2>El circuito: conecta cada componente a su pin</h2>
+          <p>En la práctica real el circuito es: <strong>DHT22</strong> con VCC a 3V3, GND y su pin DATA a un GPIO digital; el <strong>LDR</strong> forma un divisor de voltaje (un extremo a 3V3, el otro al pin analógico con una resistencia de <strong>10 kΩ</strong> a GND); el <strong>LED</strong> lleva su ánodo al GPIO con resistencia de <strong>220 Ω</strong> y el cátodo a GND.</p>
+          <p><strong>Actividad:</strong> toca un componente y luego toca el pin correcto en la ESP32 virtual. <strong>5 puntos por conexión correcta.</strong></p>
+          <div class="comp-row" id="compRow">
+            <button class="comp" data-comp="dht">🌡 DHT22 · pin DATA</button>
+            <button class="comp" data-comp="ldr">🔆 LDR · pin analógico</button>
+            <button class="comp" data-comp="led">💡 LED · ánodo (+)</button>
+          </div>
+          <p class="small muted" id="wireHint">1) Selecciona un componente. 2) Toca su pin en la placa.</p>
+          <div class="pins" id="pinRow"></div>
+          <ul class="wire-list" id="wireList"></ul>
+          <div class="feedback" id="wireFeedback"></div>
+          <div class="notice small"><strong>Ojo:</strong> el GPIO 34 es de <em>solo entrada</em> y sin resistencias internas: perfecto para leer el LDR, imposible para encender el LED. Y el GPIO 2 trae el LED integrado de la placa DevKit, por eso se usa para el actuador.</div>
+          <div class="btn-row">
+            <button class="btn ghost" data-go="1">← Fundamentos</button>
+            <button class="btn" data-go="3">Siguiente: la API en marcha →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ETAPA 3 ============ -->
+      <section class="stage" id="stage-3">
+        <div class="card">
+          <span class="kicker">Etapa 3 · 25 puntos</span><span class="time-tag">⏱ 35 min sugeridos</span>
+          <h2>La API en marcha: consola de peticiones</h2>
+          <p>La ESP32 virtual ya está conectada al WiFi (<span class="mono">192.168.1.184</span>) y leyendo sensores. Usa la consola: elige método y ruta (o escríbela) y pulsa <strong>Enviar petición</strong>. Completa todas las comprobaciones de la lista —incluidos los errores—: así se comporta una API real.</p>
+          <ul class="tasks" id="tasks3"></ul>
+          <div class="req-row">
+            <div class="field" style="margin:0"><label for="m3">Método</label>
+              <select id="m3"><option>GET</option><option>POST</option></select></div>
+            <div class="field" style="margin:0"><label for="r3">Ruta</label>
+              <input type="text" id="r3" class="mono" value="/api/sensores" list="routes">
+              <datalist id="routes"><option value="/api"></option><option value="/api/estado"></option><option value="/api/sensores"></option><option value="/api/sensores/temperatura"></option><option value="/api/historial"></option><option value="/api/led"></option></datalist></div>
+          </div>
+          <div class="field"><label for="b3">Cuerpo (solo POST, en JSON)</label>
+            <textarea id="b3" placeholder='{"led": true}'></textarea></div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button class="btn" id="send3">Enviar petición →</button>
+            <button class="btn ghost" id="btnFault">⚠ Simular falla del DHT22</button>
+          </div>
+          <p class="small muted" id="faultNote">La falla simula que el DHT22 no responde: la API debe contestar 503 en los endpoints de sensores. Vuelve a pulsar para repararlo.</p>
+          <h3>Respuesta de la ESP32</h3>
+          <p><span class="status-badge st200" id="status3">— sin petición aún —</span> <span class="mono small muted" id="meta3"></span></p>
+          <div class="code" id="resp3">// Aquí aparecerá el JSON de respuesta…</div>
+          <div class="btn-row">
+            <button class="btn ghost" data-go="2">← Circuito</button>
+            <button class="btn" data-go="4">Siguiente: control con POST →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ETAPA 4 ============ -->
+      <section class="stage" id="stage-4">
+        <div class="card">
+          <span class="kicker">Etapa 4 · 15 puntos</span><span class="time-tag">⏱ 20 min sugeridos</span>
+          <h2>Control con POST: enciende el LED a distancia</h2>
+          <p>GET solo lee; para <em>actuar</em> sobre el mundo físico usamos <strong>POST /api/led</strong> con un cuerpo JSON: <span class="mono">{"led": true}</span> enciende y <span class="mono">{"led": false}</span> apaga. Mira el LED en el panel de la ESP32 virtual (a la derecha / abajo). Completa las tres comprobaciones:</p>
+          <ul class="tasks" id="tasks4"></ul>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0">
+            <button class="btn" id="btnLedOn">Enviar {"led": true}</button>
+            <button class="btn secondary" id="btnLedOff">Enviar {"led": false}</button>
+            <button class="btn ghost" id="btnLedBad">Enviar cuerpo inválido</button>
+          </div>
+          <p><span class="status-badge st200" id="status4">— sin petición aún —</span></p>
+          <div class="code" id="resp4">// Respuesta de POST /api/led…</div>
+          <div class="notice small"><strong>¿Por qué 400?</strong> Si el cuerpo no es JSON válido o falta el campo <span class="mono">"led"</span>, el servidor no puede saber qué hacer: responde <strong>400 Bad Request</strong> y el LED no cambia. Validar la entrada es parte de diseñar una API.</div>
+          <div class="btn-row">
+            <button class="btn ghost" data-go="3">← API en marcha</button>
+            <button class="btn" data-go="5">Siguiente: cliente y monitoreo →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ ETAPA 5 ============ -->
+      <section class="stage" id="stage-5">
+        <div class="card">
+          <span class="kicker">Etapa 5 · 15 puntos</span><span class="time-tag">⏱ 20 min sugeridos</span>
+          <h2>Cliente y monitoreo: curl y Python consumen la API</h2>
+          <p>Una API sirve cuando <em>otro programa</em> la consume. En la práctica real se usa <span class="mono">curl</span> desde la terminal y un cliente en <strong>Python</strong> con la librería <span class="mono">requests</span>. Ejecuta cada bloque y observa la terminal simulada:</p>
+          <ul class="tasks" id="tasks5"></ul>
+          <div style="display:flex;flex-wrap:wrap;gap:10px;margin:12px 0">
+            <button class="btn" data-client="curl">▶ curl: leer sensores</button>
+            <button class="btn" data-client="pyread">▶ Python: leer sensores</button>
+            <button class="btn" data-client="pyled">▶ Python: controlar el LED</button>
+            <button class="btn" data-client="pyloop">▶ Python: juntar 5 lecturas</button>
+            <button class="btn secondary" data-client="hist">▶ Consultar /api/historial</button>
+          </div>
+          <div class="term" id="term5">$ terminal del cliente — ejecuta un bloque para empezar…</div>
+          <p class="small muted">El endpoint <span class="mono">GET /api/historial</span> devuelve las <strong>últimas 10 lecturas</strong> guardadas por la ESP32 (una cada 10 s en el hardware real). Sirve para ver tendencias sin estar conectado en el momento exacto de cada lectura.</p>
+          <div class="btn-row">
+            <button class="btn ghost" data-go="4">← Control POST</button>
+            <button class="btn" data-go="6">Siguiente: reto final →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ RETO FINAL ============ -->
+      <section class="stage" id="stage-6">
+        <div class="card">
+          <span class="kicker">Reto final · 15 puntos</span><span class="time-tag">⏱ 15 min sugeridos</span>
+          <h2>Alarma automática por temperatura</h2>
+          <p>Versión simulada del <strong>Reto 1</strong> de la práctica real: el nodo debe vigilar solo. Configura un <strong>umbral de temperatura</strong>; cuando una lectura lo supere, la API reportará <span class="mono">"alarma": true</span> en <span class="mono">/api/sensores</span> y el panel mostrará la alerta (el LED parpadea como aviso).</p>
+          <ul class="tasks" id="tasks6"></ul>
+          <div class="grid2">
+            <div class="field"><label for="threshold">Umbral de alarma (°C)</label>
+              <input type="number" id="threshold" value="30" min="15" max="45" step="0.5"></div>
+            <div class="field"><label>&nbsp;</label>
+              <button class="btn" id="btnArm" style="width:100%">Activar alarma con este umbral</button></div>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button class="btn secondary" id="btnHeat">🌡 Simular ola de calor (+8 °C)</button>
+            <button class="btn ghost" id="btnCheckAlarm">Consultar GET /api/sensores</button>
+          </div>
+          <p><span class="status-badge st200" id="status6" style="margin-top:12px">— alarma sin configurar —</span></p>
+          <div class="code" id="resp6">// Aquí verás la respuesta con el estado de la alarma…</div>
+          <div class="btn-row">
+            <button class="btn ghost" data-go="5">← Cliente y monitoreo</button>
+            <button class="btn" data-go="7">Ver mi calificación final →</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- ============ FINAL ============ -->
+      <section class="stage" id="stage-7">
+        <div class="card">
+          <span class="kicker">Resultado del laboratorio</span>
+          <h2>Calificación final</h2>
+          <p class="muted" id="finalWho">Alumno(a): —</p>
+          <div class="score-big"><span id="finalScore">0</span><span style="font-size:.35em;color:var(--muted)"> / 100</span></div>
+          <p style="text-align:center;font-weight:700" id="finalVerdict"></p>
+          <table>
+            <thead><tr><th>Etapa</th><th class="num">Puntos</th><th class="num">Máx.</th></tr></thead>
+            <tbody id="finalTable"></tbody>
+            <tfoot><tr><th>Total</th><th class="num" id="finalTotal">0</th><th class="num">100</th></tr></tfoot>
+          </table>
+          <div class="okbox small" id="evidenceBox"></div>
+          <div style="margin:18px 0 6px">
+            <button class="btn" id="btnSendResult" style="width:100%;font-size:1.05rem;padding:14px 18px">📤 Enviar mi resultado</button>
+            <p class="small muted" style="margin-top:10px">Al enviar, se abrirá un formulario de Google ya llenado con tu nombre y tu calificación: solo confirma con el botón Enviar del formulario para que tu resultado quede registrado en el concentrado de tu profesor.</p>
+          </div>
+          <div style="display:flex;flex-wrap:wrap;gap:10px">
+            <button class="btn secondary" id="btnCopy">📋 Copiar resumen de evidencia</button>
+            <button class="btn secondary" id="btnDownload">⬇ Descargar evidencia (.txt)</button>
+            <button class="btn ghost" id="btnRestart">↺ Revisar etapas</button>
+          </div>
+          <p class="small muted" style="margin-top:14px">Muestra esta pantalla o entrega el resumen como evidencia a tu profesor. Si te faltan puntos, vuelve a la etapa correspondiente: las actividades pendientes aún pueden completarse.</p>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- ============ DEVICE PANEL ============ -->
+    <aside class="device">
+      <div class="esp32">
+        <h3 style="margin-top:0">📟 ESP32 virtual <span class="mono small muted">DevKit V1</span></h3>
+        <div class="board">
+          <div style="display:flex;justify-content:space-between;font-size:.75rem"><span>WiFi: ITSOEH-IoT</span><span id="boardRssi">RSSI −52 dBm</span></div>
+          <div class="chip">ESP32 · API REST :80<br>192.168.1.184</div>
+          <div class="led" id="ledEl" title="LED en GPIO 2"></div>
+          <div style="text-align:center;font-size:.75rem">LED · GPIO 2 · <b id="ledState">APAGADO</b></div>
+        </div>
+        <div class="sensor-grid">
+          <div class="cell"><small>🌡 Temperatura</small><b id="sTemp">-- °C</b></div>
+          <div class="cell"><small>💧 Humedad</small><b id="sHum">-- %</b></div>
+          <div class="cell"><small>🔆 Luz (LDR)</small><b id="sLux">-- %</b></div>
+          <div class="cell"><small>⏱ Uptime</small><b id="sUp">0 s</b></div>
+          <div class="cell"><small>🧠 Memoria libre</small><b id="sHeap">-- KB</b></div>
+          <div class="cell"><small>🚨 Alarma</small><b id="sAlarm">Sin configurar</b></div>
+        </div>
+        <div class="alarm-banner" id="alarmBanner">🚨 ¡ALARMA DE TEMPERATURA! 🚨</div>
+        <p class="small muted" style="margin-bottom:0">Lecturas simuladas cada pocos segundos (en el hardware real: cada 10 s). El historial conserva las últimas 10.</p>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<footer>Simulador del Laboratorio de API REST con ESP32 · Internet de las Cosas (Tema 4.3) · Práctica basada en el repositorio API_ESP32 — ITIC, ITSOEH.</footer>
+<div class="toast" id="toast"></div>
+
+<script>
+"use strict";
+/* ================= PUERTA DE ACCESO (solo 7B) ================= */
+(function(){
+  var KEY_OK = ["IOT","7B","2026"].join("");
+  var FLAG = "iot7b-lab-access";
+  function unlock(){
+    document.body.classList.remove("locked");
+  }
+  try { if (sessionStorage.getItem(FLAG)==="1") unlock(); } catch(e){}
+  function tryEnter(){
+    var v = document.getElementById('accessKey').value.trim().toUpperCase();
+    var err = document.getElementById('accessError');
+    if (v === KEY_OK){
+      try { sessionStorage.setItem(FLAG,"1"); } catch(e){}
+      err.textContent=""; err.className="feedback bad";
+      unlock();
+      window.scrollTo({top:0});
+      var n=document.getElementById('studentName'); if(n) n.focus();
+    } else {
+      err.textContent = "Clave incorrecta. Pide la clave a tu profesor.";
+      err.className = "feedback show bad";
+      document.getElementById('accessKey').select();
+    }
+  }
+  document.getElementById('btnAccess').addEventListener('click', tryEnter);
+  document.getElementById('accessKey').addEventListener('keydown', function(ev){
+    if (ev.key==="Enter"){ ev.preventDefault(); tryEnter(); }
+  });
+})();
+/* ================= ESTADO ================= */
+var TASKS = {
+  // Etapa 1 — quizzes (3 pts c/u)
+  q1:{stage:1,pts:3,label:"Pregunta 1"}, q2:{stage:1,pts:3,label:"Pregunta 2"},
+  q3:{stage:1,pts:3,label:"Pregunta 3"}, q4:{stage:1,pts:3,label:"Pregunta 4"}, q5:{stage:1,pts:3,label:"Pregunta 5"},
+  // Etapa 2 — cableado (5 pts c/u)
+  w_dht:{stage:2,pts:5,label:"DHT22 DATA → GPIO 15"}, w_ldr:{stage:2,pts:5,label:"LDR → GPIO 34 (analógico)"}, w_led:{stage:2,pts:5,label:"LED ánodo → GPIO 2"},
+  // Etapa 3 — consola (25)
+  e_api:{stage:3,pts:4,label:"GET /api → 200 (índice de endpoints)"},
+  e_estado:{stage:3,pts:4,label:"GET /api/estado → 200 (IP, RSSI, memoria, uptime)"},
+  e_sens:{stage:3,pts:4,label:"GET /api/sensores → 200 (lectura completa)"},
+  e_temp:{stage:3,pts:3,label:"GET /api/sensores/temperatura → 200"},
+  e_hist:{stage:3,pts:3,label:"GET /api/historial → 200 (últimas 10 lecturas)"},
+  e_404:{stage:3,pts:4,label:"Provocar un 404 (ruta inexistente, ej. /api/puerta)"},
+  e_503:{stage:3,pts:3,label:"Provocar un 503 (falla del DHT22 + GET de sensores)"},
+  // Etapa 4 — POST LED (15)
+  p_on:{stage:4,pts:5,label:'POST /api/led {"led": true} → LED enciende'},
+  p_off:{stage:4,pts:5,label:'POST /api/led {"led": false} → LED apaga'},
+  p_bad:{stage:4,pts:5,label:"POST con cuerpo inválido → error 400"},
+  // Etapa 5 — cliente (15)
+  c_curl:{stage:5,pts:3,label:"curl: leer /api/sensores desde terminal"},
+  c_pyread:{stage:5,pts:4,label:"Python (requests): leer sensores"},
+  c_pyled:{stage:5,pts:3,label:"Python: encender el LED con POST"},
+  c_pyloop:{stage:5,pts:2,label:"Python: juntar 5 lecturas en una lista"},
+  c_hist:{stage:5,pts:3,label:"Consultar /api/historial (últimas 10)"},
+  // Reto (15)
+  r_arm:{stage:6,pts:5,label:"Configurar y activar el umbral de alarma"},
+  r_trig:{stage:6,pts:5,label:"La temperatura supera el umbral (ola de calor)"},
+  r_check:{stage:6,pts:5,label:"Comprobar que la API reporta \"alarma\": true"}
+};
+var done = {};            // id -> true
+var totalTasks = Object.keys(TASKS).length;
+var student = { name:"", id:"" };
+var startedAt = null, elapsedBase = 0;
+
+/* ================= SENSORES SIMULADOS ================= */
+var sim = {
+  temp: 24.6, hum: 52.0, luz: 63, rssi: -52, heap: 214,
+  led: false, fault: false, heatBoost: 0,
+  threshold: null, alarm: false, t0: Date.now()
+};
+var historyArr = [];
+function tickSensors(){
+  var drift = (Math.random()-0.48)*0.7;
+  sim.temp = Math.max(16, Math.min(44, sim.temp + drift + (sim.heatBoost>0? 1.6 : 0)));
+  if (sim.heatBoost>0) sim.heatBoost--;
+  sim.hum = Math.max(28, Math.min(88, sim.hum + (Math.random()-0.5)*2.4));
+  sim.luz = Math.max(2, Math.min(99, sim.luz + Math.round((Math.random()-0.5)*10)));
+  sim.rssi = Math.max(-70, Math.min(-40, sim.rssi + Math.round((Math.random()-0.5)*4)));
+  sim.heap = Math.max(196, Math.min(228, sim.heap + Math.round((Math.random()-0.5)*3)));
+  var wasAlarm = sim.alarm;
+  sim.alarm = (sim.threshold !== null && sim.temp >= sim.threshold);
+  if (sim.alarm && !wasAlarm && done.r_arm && !done.r_trig) award('r_trig');
+  pushHistory(); renderDevice();
+}
+function uptimeS(){ return Math.floor((Date.now()-sim.t0)/1000); }
+function fmtUp(s){ if(s<60) return s+" s"; if(s<3600) return Math.floor(s/60)+" min "+(s%60)+" s"; return Math.floor(s/3600)+" h "+Math.floor((s%3600)/60)+" min"; }
+function pushHistory(){
+  historyArr.push({ t: uptimeS(), temperatura: r1(sim.temp), humedad: r1(sim.hum), luz: sim.luz, led: sim.led });
+  if (historyArr.length>10) historyArr.shift();
+}
+function r1(x){ return Math.round(x*10)/10; }
+function renderDevice(){
+  document.getElementById('sTemp').textContent = sim.fault ? "Error" : r1(sim.temp)+" °C";
+  document.getElementById('sHum').textContent = sim.fault ? "Error" : r1(sim.hum)+" %";
+  document.getElementById('sLux').textContent = sim.luz+" %";
+  document.getElementById('sUp').textContent = fmtUp(uptimeS());
+  document.getElementById('sHeap').textContent = sim.heap+" KB";
+  document.getElementById('boardRssi').textContent = "RSSI "+sim.rssi+" dBm";
+  var led = document.getElementById('ledEl');
+  led.className = "led" + (sim.alarm ? " on blink" : (sim.led ? " on" : ""));
+  document.getElementById('ledState').textContent = sim.alarm ? "PARPADEA (alarma)" : (sim.led ? "ENCENDIDO" : "APAGADO");
+  var sa = document.getElementById('sAlarm');
+  sa.textContent = sim.threshold===null ? "Sin configurar" : (sim.alarm ? "¡ACTIVA! ≥ "+sim.threshold+" °C" : "Armada ≥ "+sim.threshold+" °C");
+  document.getElementById('alarmBanner').className = "alarm-banner" + (sim.alarm ? " show" : "");
+}
+setInterval(tickSensors, 4000);
+setInterval(function(){ document.getElementById('sUp').textContent = fmtUp(uptimeS()); }, 1000);
+for (var i=0;i<4;i++) pushHistory();
+
+/* ================= PUNTOS / HUD ================= */
+function points(){ var s=0; for (var k in done) if(done[k]) s+=TASKS[k].pts; return s; }
+function stagePoints(st){ var s=0; for (var k in TASKS) if(TASKS[k].stage===st && done[k]) s+=TASKS[k].pts; return s; }
+function toast(msg){ var t=document.getElementById('toast'); t.textContent=msg; t.className="toast show"; setTimeout(function(){t.className="toast";},2600); }
+function award(id){
+  if (done[id]) return;
+  done[id]=true;
+  toast("✅ +"+TASKS[id].pts+" puntos — "+TASKS[id].label);
+  renderTasks(); updateHUD();
+}
+function updateHUD(){
+  var p = points();
+  var adv = Math.round(Object.keys(done).length/totalTasks*100);
+  document.getElementById('hudPoints').textContent = p+" / 100";
+  document.getElementById('hudAdvance').textContent = adv+"%";
+  document.getElementById('progressBar').style.width = adv+"%";
+  buildStepper(); renderFinal();
+}
+function renderTasks(){
+  [['tasks3',3],['tasks4',4],['tasks5',5],['tasks6',6]].forEach(function(pair){
+    var ul=document.getElementById(pair[0]); if(!ul) return; ul.innerHTML="";
+    for (var k in TASKS){ if (TASKS[k].stage!==pair[1]) continue;
+      var li=document.createElement('li'); if(done[k]) li.className="done";
+      li.innerHTML='<span class="box">'+(done[k]?"✓":"")+'</span><span>'+TASKS[k].label+'</span><span class="pts">+'+TASKS[k].pts+' pts</span>';
+      ul.appendChild(li);
+    }
+  });
+}
+/* ================= NAVEGACIÓN ================= */
+var STAGE_NAMES=["Portada","1 · Fundamentos","2 · Circuito","3 · API en marcha","4 · Control POST","5 · Cliente","6 · Reto final","Calificación"];
+var STAGE_MAX=[0,15,15,25,15,15,15,100];
+function buildStepper(){
+  var nav=document.getElementById('stepper'); nav.innerHTML="";
+  STAGE_NAMES.forEach(function(n,i){
+    var b=document.createElement('button');
+    var stPts = i===0?"":(i===7? points()+"/100" : stagePoints(i)+"/"+STAGE_MAX[i]+" pts");
+    b.innerHTML = n + (stPts? '<span class="st-pts">'+stPts+'</span>':'');
+    if (i===current) b.className="current";
+    if (i>0 && i<7 && stagePoints(i)===STAGE_MAX[i]) b.className=(b.className+" done").trim();
+    b.addEventListener('click', function(){ go(i); });
+    nav.appendChild(b);
+  });
+}
+var current = 0;
+function go(n){
+  current=n;
+  document.querySelectorAll('.stage').forEach(function(s){ s.classList.remove('active'); });
+  document.getElementById('stage-'+n).classList.add('active');
+  buildStepper(); renderFinal();
+  window.scrollTo({top:0, behavior:'smooth'});
+}
+document.querySelectorAll('[data-go]').forEach(function(b){ b.addEventListener('click', function(){ go(parseInt(b.getAttribute('data-go'),10)); }); });
+
+/* ================= RELOJ DE SESIÓN (2 h) ================= */
+var SESSION = 2*3600, clockInt=null;
+function startClock(){
+  if (clockInt) return; startedAt = Date.now();
+  clockInt = setInterval(function(){
+    var el = Math.floor((Date.now()-startedAt)/1000); elapsedBase = el;
+    var rem = Math.max(0, SESSION-el);
+    var h=Math.floor(rem/3600), m=Math.floor((rem%3600)/60), s=rem%60;
+    var c=document.getElementById('clock');
+    c.textContent = h+":"+String(m).padStart(2,"0")+":"+String(s).padStart(2,"0");
+    c.parentElement.className = "pill" + (rem<600 ? " warn":"");
+    if (rem===0){ toast("⏰ Se cumplieron las 2 horas de sesión. Puedes terminar tus actividades pendientes."); clearInterval(clockInt); }
+  },1000);
+}
+document.getElementById('btnStart').addEventListener('click', function(){
+  var name = document.getElementById('studentName').value.trim();
+  if (!name){ toast("✍️ Escribe tu nombre completo para comenzar."); document.getElementById('studentName').focus(); return; }
+  student.name=name; student.id=document.getElementById('studentId').value.trim();
+  document.getElementById('hudName').textContent = "· "+name;
+  startClock(); go(1);
+});
+
+/* ================= ETAPA 1: QUIZZES ================= */
+var QUIZZES=[
+ {id:'q1', q:"¿Qué método HTTP usarías para LEER la temperatura sin cambiar nada en el nodo?",
+  opts:["POST, porque envía datos al servidor","GET, porque solo solicita una representación del recurso","PUT, porque actualiza el sensor","DELETE, porque limpia la lectura"],
+  ok:1, why:"GET es seguro e idempotente: pide datos (ej. GET /api/sensores) sin modificar el estado del servidor."},
+ {id:'q2', q:'¿Cuál de estos cuerpos es un JSON válido?',
+  opts:['{ temperatura: 24.6 }','{"temperatura": 24.6,}','{"temperatura": 24.6, "led": false}','temperatura = 24.6'],
+  ok:2, why:'En JSON las claves van entre comillas dobles, sin coma final. ArduinoJson lo genera y valida así en la ESP32.'},
+ {id:'q3', q:"Pides GET /api/voltaje y esa ruta no existe en la API. ¿Qué responde la ESP32?",
+  opts:["200 OK con el cuerpo vacío","400 Bad Request","404 Not Found","503 Service Unavailable"],
+  ok:2, why:"404 = el recurso/ruta no existe. El 400 se reserva para peticiones mal formadas y el 503 para servicios no disponibles."},
+ {id:'q4', q:'Envías POST /api/led con el cuerpo {"encender": true} (falta el campo "led"). ¿Respuesta correcta?',
+  opts:["200 OK: se entiende la intención","400 Bad Request: falta el campo obligatorio \"led\"","404 Not Found","503: el LED está ocupado"],
+  ok:1, why:'La API espera el campo "led". Sin él, la petición está mal formada → 400, y el LED no cambia.'},
+ {id:'q5', q:"El DHT22 se desconecta y pides GET /api/sensores. ¿Qué debe responder la API?",
+  opts:["200 con temperatura 0","404: el sensor no se encuentra físicamente","503 Service Unavailable: el sensor no está disponible","Nada: la ESP32 se reinicia"],
+  ok:2, why:"503 indica que el servicio (la lectura del sensor) no está disponible temporalmente. Nunca se debe inventar un 0 como si fuera una lectura real."}
+];
+(function buildQuizzes(){
+  var box=document.getElementById('quizzes');
+  QUIZZES.forEach(function(qz,qi){
+    var d=document.createElement('div'); d.className="quiz";
+    d.innerHTML='<p class="q">'+(qi+1)+'. '+qz.q+' <span class="mono small muted">(3 pts)</span></p>';
+    var opts=document.createElement('div'); opts.className="opts";
+    var fb=document.createElement('div'); fb.className="feedback";
+    qz.opts.forEach(function(op,oi){
+      var b=document.createElement('button'); b.textContent=op;
+      b.addEventListener('click', function(){
+        if (done[qz.id]) return;
+        if (oi===qz.ok){ b.className="right"; fb.className="feedback show ok"; fb.textContent="✔ Correcto. "+qz.why; award(qz.id); }
+        else { b.className="wrong"; fb.className="feedback show bad"; fb.textContent="✘ No. "+qz.why+" Inténtalo de nuevo: la respuesta correcta aún te da los puntos."; }
+      });
+      opts.appendChild(b);
+    });
+    d.appendChild(opts); d.appendChild(fb); box.appendChild(d);
+  });
+})();
+
+/* ================= ETAPA 2: CABLEADO ================= */
+var PINS=[2,4,13,15,16,32,34,35];
+var CORRECT={ dht:15, ldr:34, led:2 };
+var COMP_NAME={ dht:"DHT22 · DATA", ldr:"LDR · señal", led:"LED · ánodo" };
+var selectedComp=null;
+(function buildPins(){
+  var row=document.getElementById('pinRow');
+  PINS.forEach(function(p){
+    var b=document.createElement('button'); b.className="pin"; b.textContent="GPIO "+p; b.setAttribute('data-pin',p);
+    b.addEventListener('click', function(){ tryWire(p, b); });
+    row.appendChild(b);
+  });
+  document.querySelectorAll('.comp').forEach(function(c){
+    c.addEventListener('click', function(){
+      document.querySelectorAll('.comp').forEach(function(x){x.classList.remove('sel');});
+      selectedComp=c.getAttribute('data-comp'); c.classList.add('sel');
+      document.getElementById('wireHint').textContent="Componente seleccionado: "+COMP_NAME[selectedComp]+". Ahora toca su pin en la placa.";
+    });
+  });
+})();
+function tryWire(pin, btn){
+  var fb=document.getElementById('wireFeedback');
+  if (!selectedComp){ fb.className="feedback show bad"; fb.textContent="Primero selecciona un componente de arriba."; return; }
+  var comp=selectedComp, taskId='w_'+comp;
+  if (done[taskId]){ fb.className="feedback show ok"; fb.textContent="Esa conexión ya está hecha y calificada."; return; }
+  if (CORRECT[comp]===pin){
+    btn.classList.add('used');
+    document.querySelector('.comp[data-comp="'+comp+'"]').classList.add('linked');
+    var li=document.createElement('li');
+    li.textContent = comp==='dht' ? "🔌 DHT22 DATA ─── GPIO 15 ✔ (VCC→3V3, GND→GND)" :
+                     comp==='ldr' ? "🔌 LDR ─── GPIO 34 ✔ (divisor con resistencia de 10 kΩ a GND)" :
+                                    "🔌 LED ánodo ─── GPIO 2 ✔ (con resistencia de 220 Ω, cátodo→GND)";
+    document.getElementById('wireList').appendChild(li);
+    fb.className="feedback show ok";
+    fb.textContent = comp==='dht' ? "✔ Correcto: el DHT22 es digital y su DATA va al GPIO 15." :
+                     comp==='ldr' ? "✔ Correcto: el LDR necesita un pin analógico ADC: el GPIO 34." :
+                                    "✔ Correcto: el GPIO 2 controla el LED (y es el LED integrado de la placa).";
+    selectedComp=null;
+    document.querySelectorAll('.comp').forEach(function(x){x.classList.remove('sel');});
+    award(taskId);
+  } else {
+    fb.className="feedback show bad";
+    fb.textContent = "✘ GPIO "+pin+" no es el pin de "+COMP_NAME[comp]+". Piensa: ¿necesita un pin digital, uno analógico (ADC) o el del LED integrado? Sigue intentando, no pierdes puntos.";
+  }
+}
+
+/* ================= MOTOR DE LA API SIMULADA ================= */
+function apiResponse(method, route, bodyStr){
+  route = (route||"").trim(); if(route && route[0]!=="/") route="/"+route;
+  var up = uptimeS();
+  if (method==="GET" && route==="/api") return {code:200, body:{api:"API REST — Nodo IoT ESP32", version:"1.0", endpoints:["GET /api","GET /api/estado","GET /api/sensores","GET /api/sensores/temperatura","GET /api/historial","POST /api/led"]}};
+  if (method==="GET" && route==="/api/estado") return {code:200, body:{ip:"192.168.1.184", rssi:sim.rssi, memoria_libre_kb:sim.heap, uptime_s:up, sensores_cada_s:10}};
+  if (method==="GET" && (route==="/api/sensores" || route==="/api/sensores/temperatura")){
+    if (sim.fault) return {code:503, body:{error:"Sensor DHT22 no disponible", codigo:503}};
+    if (route==="/api/sensores/temperatura") return {code:200, body:{temperatura:r1(sim.temp), unidad:"°C"}};
+    var b={temperatura:r1(sim.temp), humedad:r1(sim.hum), luz:sim.luz, led:sim.led, uptime_s:up};
+    if (sim.threshold!==null){ b.umbral_alarma=sim.threshold; b.alarma=sim.alarm; }
+    return {code:200, body:b};
+  }
+  if (method==="GET" && route==="/api/historial"){
+    if (sim.fault && historyArr.length===0) return {code:503, body:{error:"Sensor no disponible", codigo:503}};
+    return {code:200, body:{lecturas:historyArr.slice().reverse(), total:historyArr.length}};
+  }
+  if (route==="/api/led"){
+    if (method==="GET") return {code:200, body:{led:sim.led}};
+    if (method==="POST"){
+      var parsed=null;
+      try { parsed = JSON.parse(bodyStr); } catch(e){ return {code:400, body:{error:"JSON inválido", codigo:400}}; }
+      if (!parsed || typeof parsed.led!=="boolean") return {code:400, body:{error:'Falta el campo "led" (true/false)', codigo:400}};
+      sim.led = parsed.led; renderDevice();
+      return {code:200, body:{led:sim.led, mensaje: sim.led?"LED encendido":"LED apagado"}};
+    }
+  }
+  if (method==="POST" && route==="/api/sensores") return {code:404, body:{error:"Ruta no encontrada: POST /api/sensores", codigo:404}};
+  return {code:404, body:{error:"Ruta no encontrada: "+method+" "+route, codigo:404}};
+}
+function pretty(obj){ return JSON.stringify(obj,null,2); }
+function showResp(statusEl, respEl, res, metaEl){
+  var badge=document.getElementById(statusEl);
+  badge.textContent = "HTTP "+res.code + (res.code===200?" OK":res.code===400?" Bad Request":res.code===404?" Not Found":" Service Unavailable");
+  badge.className = "status-badge st"+res.code;
+  document.getElementById(respEl).textContent = pretty(res.body);
+  if (metaEl) document.getElementById(metaEl).textContent = "· "+new Date().toLocaleTimeString('es-MX')+" · "+pretty(res.body).length+" bytes";
+}
+
+/* ================= ETAPA 3: CONSOLA ================= */
+document.getElementById('btnFault').addEventListener('click', function(){
+  sim.fault=!sim.fault;
+  this.textContent = sim.fault ? "🔧 Reparar el DHT22" : "⚠ Simular falla del DHT22";
+  document.getElementById('faultNote').textContent = sim.fault ?
+    "DHT22 en falla: ahora pide GET /api/sensores y observa el 503. Después repara el sensor." :
+    "Sensor reparado. La API vuelve a responder 200 en los endpoints de sensores.";
+  renderDevice();
+});
+document.getElementById('send3').addEventListener('click', function(){
+  var m=document.getElementById('m3').value, r=document.getElementById('r3').value, b=document.getElementById('b3').value;
+  var res=apiResponse(m,r,b);
+  showResp('status3','resp3',res,'meta3');
+  if (m==="GET" && res.code===200){
+    var route=r.trim();
+    if (route==="/api") award('e_api');
+    else if (route==="/api/estado") award('e_estado');
+    else if (route==="/api/sensores") award('e_sens');
+    else if (route==="/api/sensores/temperatura") award('e_temp');
+    else if (route==="/api/historial") award('e_hist');
+  }
+  if (res.code===404) award('e_404');
+  if (res.code===503) award('e_503');
+  if (m==="POST" && r.trim()==="/api/led" && res.code===200){ if(sim.led) award('p_on'); else award('p_off'); }
+  if (m==="POST" && res.code===400) award('p_bad');
+});
+
+/* ================= ETAPA 4: POST LED ================= */
+function postLed(bodyStr, rawLabel){
+  var res=apiResponse("POST","/api/led",bodyStr);
+  showResp('status4','resp4',res,null);
+  document.getElementById('resp4').textContent = "// POST /api/led  ←  "+rawLabel+"\n"+pretty(res.body);
+  if (res.code===200){ if (sim.led) award('p_on'); else award('p_off'); }
+  if (res.code===400) award('p_bad');
+}
+document.getElementById('btnLedOn').addEventListener('click', function(){ postLed('{"led": true}','{"led": true}'); });
+document.getElementById('btnLedOff').addEventListener('click', function(){ postLed('{"led": false}','{"led": false}'); });
+document.getElementById('btnLedBad').addEventListener('click', function(){ postLed('{"encender": true}','{"encender": true}  ← falta el campo "led"'); });
+
+/* ================= ETAPA 5: CLIENTE ================= */
+var termBusy=false;
+function typeLines(lines, after){
+  if (termBusy) return; termBusy=true;
+  var term=document.getElementById('term5'); term.textContent="";
+  var i=0;
+  (function next(){
+    if (i<lines.length){ term.textContent += (i? "\n":"")+lines[i]; term.scrollTop=term.scrollHeight; i++; setTimeout(next, 340); }
+    else { termBusy=false; if(after) after(); }
+  })();
+}
+var CLIENTS={
+  curl:{ task:'c_curl', lines:function(){ var s=apiResponse("GET","/api/sensores",""); return [
+    "$ curl http://192.168.1.184/api/sensores",
+    pretty(s.body),
+    "→ HTTP 200 · curl recibió el JSON tal cual lo publicó la ESP32."]; } },
+  pyread:{ task:'c_pyread', lines:function(){ return [
+    ">>> import requests",
+    ">>> r = requests.get('http://192.168.1.184/api/sensores')",
+    ">>> r.status_code", "200",
+    ">>> datos = r.json()",
+    ">>> print(datos['temperatura'], '°C ·', datos['humedad'], '% HR')",
+    r1(sim.temp)+" °C · "+r1(sim.hum)+" % HR",
+    "→ Python ya tiene los valores como variables, listos para graficar o guardar."]; } },
+  pyled:{ task:'c_pyled', lines:function(){ apiResponse("POST","/api/led",'{"led": true}'); return [
+    ">>> import requests",
+    ">>> r = requests.post('http://192.168.1.184/api/led', json={'led': True})",
+    ">>> r.status_code, r.json()", "200 {'led': True, 'mensaje': 'LED encendido'}",
+    "→ El LED de la ESP32 se encendió sin tocar la placa: eso es IoT."]; } },
+  pyloop:{ task:'c_pyloop', lines:function(){
+    var vals=[]; for(var j=0;j<5;j++){ vals.push(r1(sim.temp + (Math.random()-0.5)*0.8)); }
+    return [
+    ">>> lecturas = []",
+    ">>> for i in range(5):  # en la práctica real: una lectura cada 10 s",
+    "...     lecturas.append(requests.get(URL+'/api/sensores').json())",
+    "...     time.sleep(10)",
+    ">>> len(lecturas)", "5",
+    ">>> [l['temperatura'] for l in lecturas]",
+    "["+vals.join(", ")+"]",
+    "→ 5 lecturas juntas: ya puedes promediar, graficar o detectar tendencias."]; } },
+  hist:{ task:'c_hist', lines:function(){ var h=apiResponse("GET","/api/historial",""); return [
+    "$ curl http://192.168.1.184/api/historial",
+    pretty(h.body).split("\n").slice(0,16).join("\n"),
+    "→ HTTP 200 · las últimas "+historyArr.length+" lecturas guardadas en la ESP32."]; } }
+};
+document.querySelectorAll('[data-client]').forEach(function(b){
+  b.addEventListener('click', function(){
+    var c=CLIENTS[b.getAttribute('data-client')];
+    typeLines(c.lines(), function(){ award(c.task); });
+  });
+});
+
+/* ================= RETO FINAL ================= */
+document.getElementById('btnArm').addEventListener('click', function(){
+  var v=parseFloat(document.getElementById('threshold').value);
+  if (isNaN(v)||v<10||v>45){ toast("Escribe un umbral válido entre 10 y 45 °C."); return; }
+  sim.threshold=v; sim.alarm = sim.temp>=v; renderDevice();
+  document.getElementById('status6').textContent="Alarma armada: umbral "+v+" °C · temperatura actual "+r1(sim.temp)+" °C";
+  document.getElementById('status6').className="status-badge st200";
+  award('r_arm');
+});
+document.getElementById('btnHeat').addEventListener('click', function(){
+  if (sim.threshold===null){ toast("Primero activa la alarma con un umbral."); return; }
+  sim.heatBoost=6; toast("🌡 Ola de calor simulada: la temperatura subirá en las próximas lecturas…");
+});
+document.getElementById('btnCheckAlarm').addEventListener('click', function(){
+  var res=apiResponse("GET","/api/sensores","");
+  showResp('status6','resp6',res,null);
+  if (res.code===503){ toast("El DHT22 está en falla (503). Repáralo en la Etapa 3 y vuelve a consultar."); return; }
+  if (sim.alarm && res.body.alarma===true) award('r_check');
+  else if (sim.threshold===null) toast("Aún no configuras el umbral de alarma.");
+  else toast("La alarma aún no se activa: la temperatura ("+r1(sim.temp)+" °C) no supera el umbral ("+sim.threshold+" °C). Usa la ola de calor y espera unos segundos.");
+});
+
+/* ================= FINAL / EVIDENCIA ================= */
+function verdict(p){
+  if (p>=90) return "🏅 Excelente: dominas el diseño y consumo de una API REST en IoT.";
+  if (p>=75) return "✅ Muy bien: la API quedó funcional; repasa los detalles que te faltaron.";
+  if (p>=60) return "🟡 Aprobado: completaste lo esencial. Vuelve a las etapas con puntos pendientes para reforzar.";
+  return "🔴 Aún no acreditas: regresa a las etapas pendientes y completa sus actividades; los puntos se suman en cuanto las logras.";
+}
+function evidenceText(){
+  var lines=[
+   "EVIDENCIA — Laboratorio API REST con ESP32 (Simulador)",
+   "Internet de las Cosas · Tema 4.3 · ITIC — ITSOEH",
+   "Alumno(a): "+(student.name||"(sin nombre)"),
+   "Matrícula: "+(student.id||"—"),
+   "Fecha: "+new Date().toLocaleString('es-MX'),
+   "Tiempo de sesión transcurrido: "+fmtUp(elapsedBase),
+   "----------------------------------------",
+   "Etapa 1 · Fundamentos:        "+stagePoints(1)+" / 15",
+   "Etapa 2 · Circuito:           "+stagePoints(2)+" / 15",
+   "Etapa 3 · API en marcha:      "+stagePoints(3)+" / 25",
+   "Etapa 4 · Control con POST:   "+stagePoints(4)+" / 15",
+   "Etapa 5 · Cliente/monitoreo:  "+stagePoints(5)+" / 15",
+   "Reto final · Alarma:          "+stagePoints(6)+" / 15",
+   "----------------------------------------",
+   "CALIFICACIÓN TOTAL: "+points()+" / 100"
+  ];
+  return lines.join("\n");
+}
+function renderFinal(){
+  var names={1:"Etapa 1 · Fundamentos",2:"Etapa 2 · Circuito",3:"Etapa 3 · API en marcha",4:"Etapa 4 · Control con POST",5:"Etapa 5 · Cliente y monitoreo",6:"Reto final · Alarma automática"};
+  var tb=document.getElementById('finalTable'); if(!tb) return; tb.innerHTML="";
+  [1,2,3,4,5,6].forEach(function(st){
+    var tr=document.createElement('tr');
+    tr.innerHTML="<td>"+names[st]+"</td><td class='num'>"+stagePoints(st)+"</td><td class='num'>"+STAGE_MAX[st]+"</td>";
+    tb.appendChild(tr);
+  });
+  document.getElementById('finalTotal').textContent=points();
+  document.getElementById('finalScore').textContent=points();
+  document.getElementById('finalVerdict').textContent=verdict(points());
+  document.getElementById('finalWho').textContent="Alumno(a): "+(student.name||"—")+(student.id?" · Matrícula: "+student.id:"")+" · "+new Date().toLocaleDateString('es-MX');
+  document.getElementById('evidenceBox').innerHTML="<b>Resumen de evidencia</b><pre class='mono' style='white-space:pre-wrap;margin:8px 0 0'>"+evidenceText()+"</pre>";
+}
+document.getElementById('btnSendResult').addEventListener('click', function(){
+  if (!student.name){ toast("✍️ Primero escribe tu nombre en la portada para poder enviar tu resultado."); go(0); return; }
+  var base = "https://docs.google.com/forms/d/e/1FAIpQLSeuqBd7ZeYDc_ZlRiYHg-Qf73ui9CAA0HqKjjHeFJSqPm81Kg/viewform?usp=pp_url";
+  var params = [
+    "entry.1355232872=" + encodeURIComponent(student.name),
+    "entry.1780907597=" + encodeURIComponent(String(points())),
+    "entry.1748896385=" + encodeURIComponent(String(stagePoints(1))),
+    "entry.309300668=" + encodeURIComponent(String(stagePoints(2))),
+    "entry.1029135462=" + encodeURIComponent(String(stagePoints(3))),
+    "entry.620256739=" + encodeURIComponent(String(stagePoints(4))),
+    "entry.1230618394=" + encodeURIComponent(String(stagePoints(5))),
+    "entry.1210102713=" + encodeURIComponent(String(stagePoints(6)))
+  ];
+  var url = base + "&" + params.join("&");
+  window.open(url, "_blank", "noopener");
+  toast("📤 Se abrió el formulario con tu resultado: confirma con el botón Enviar del formulario.");
+});
+document.getElementById('btnCopy').addEventListener('click', function(){
+  var txt=evidenceText();
+  if (navigator.clipboard && navigator.clipboard.writeText){ navigator.clipboard.writeText(txt).then(function(){ toast("📋 Resumen copiado. Pégalo donde te lo pida tu profesor."); }, function(){ toast("No se pudo copiar automáticamente; captura la pantalla como evidencia."); }); }
+  else toast("Tu navegador no permite copiar; captura la pantalla como evidencia.");
+});
+document.getElementById('btnDownload').addEventListener('click', function(){
+  var blob=new Blob([evidenceText()],{type:"text/plain;charset=utf-8"});
+  var a=document.createElement('a'); a.href=URL.createObjectURL(blob);
+  a.download="evidencia-api-esp32-"+(student.name||"alumno").replace(/\s+/g,"-")+".txt";
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(function(){ URL.revokeObjectURL(a.href); }, 2000);
+});
+document.getElementById('btnRestart').addEventListener('click', function(){ go(1); });
+
+/* init */
+renderTasks(); renderDevice(); updateHUD();
+</script>
+</body>
+</html>
